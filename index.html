@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Offline Arcade</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    body {
+      margin: 0;
+      background: #0d0f14;
+      color: #f4f6fb;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 100dvh;
+      padding: 14px;
+    }
+    .top-bar {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .stats span {
+      margin-left: 12px;
+      color: #7dd3fc;
+    }
+    canvas {
+      width: 100%;
+      max-width: 420px;
+      height: 62dvh;
+      max-height: 520px;
+      background: #151923;
+      border: 2px solid #262d3d;
+      border-radius: 14px;
+      display: block;
+    }
+    .controls {
+      width: 100%;
+      max-width: 420px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    button {
+      background: #1e2536;
+      color: #f4f6fb;
+      border: 1px solid #323c54;
+      border-radius: 12px;
+      padding: 15px 10px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:active {
+      background: #2e3954;
+      transform: scale(0.98);
+    }
+    .action-btn {
+      background: #2563eb;
+      border-color: #3b82f6;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div>ARCADE</div>
+    <div class="stats">
+      <span id="score">Score: 0</span>
+      <span id="best">Best: 0</span>
+    </div>
+  </div>
+
+  <canvas id="game" width="360" height="460"></canvas>
+
+  <div class="controls">
+    <button id="leftBtn">LEFT</button>
+    <button id="restartBtn" class="action-btn">START / RESET</button>
+    <button id="rightBtn">RIGHT</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+
+    const BEST_KEY = "offline_arcade_best_v1";
+    let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+    bestEl.textContent = "Best: " + bestScore;
+
+    const player = { x: 155, y: 410, w: 50, h: 16, speed: 7 };
+    let moveLeft = false;
+    let moveRight = false;
+    let blocks = [];
+    let score = 0;
+    let gameOver = false;
+    let spawnTimer = 0;
+    let fallSpeed = 2.6;
+
+    function resetGame() {
+      player.x = (canvas.width - player.w) / 2;
+      blocks = [];
+      score = 0;
+      fallSpeed = 2.6;
+      spawnTimer = 0;
+      gameOver = false;
+      scoreEl.textContent = "Score: 0";
+    }
+
+    function spawnBlock() {
+      const size = 24 + Math.random() * 18;
+      blocks.push({
+        x: Math.random() * (canvas.width - size),
+        y: -size,
+        w: size,
+        h: size
+      });
+    }
+
+    function update() {
+      if (gameOver) return;
+
+      if (moveLeft) player.x -= player.speed;
+      if (moveRight) player.x += player.speed;
+      player.x = Math.max(0, Math.min(canvas.width - player.w, player.x));
+
+      spawnTimer++;
+      const spawnRate = Math.max(24, 52 - Math.floor(score / 6));
+      if (spawnTimer >= spawnRate) {
+        spawnBlock();
+        spawnTimer = 0;
+      }
+
+      for (let i = blocks.length - 1; i >= 0; i--) {
+        const b = blocks[i];
+        b.y += fallSpeed;
+
+        const hit =
+          b.x < player.x + player.w &&
+          b.x + b.w > player.x &&
+          b.y < player.y + player.h &&
+          b.y + b.h > player.y;
+
+        if (hit) {
+          gameOver = true;
+          if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem(BEST_KEY, String(bestScore));
+            bestEl.textContent = "Best: " + bestScore;
+          }
+          return;
+        }
+
+        if (b.y > canvas.height) {
+          blocks.splice(i, 1);
+          score++;
+          scoreEl.textContent = "Score: " + score;
+          fallSpeed = Math.min(7.5, 2.6 + score * 0.04);
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+
+      ctx.fillStyle = "#f97316";
+      for (const b of blocks) {
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      }
+
+      if (gameOver) {
+        ctx.fillStyle = "rgba(13, 15, 20, 0.78)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 26px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 12);
+        ctx.font = "15px sans-serif";
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText("Tap START / RESET to play again", canvas.width / 2, canvas.height / 2 + 18);
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function bindHold(btn, setDir) {
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        setDir(true);
+      });
+      btn.addEventListener("pointerup", () => setDir(false));
+      btn.addEventListener("pointerleave", () => setDir(false));
+      btn.addEventListener("pointercancel", () => setDir(false));
+    }
+
+    bindHold(document.getElementById("leftBtn"), (v) => (moveLeft = v));
+    bindHold(document.getElementById("rightBtn"), (v) => (moveRight = v));
+    document.getElementById("restartBtn").addEventListener("click", resetGame);
+
+    resetGame();
+    loop();
+  </script>
+</body>
+</html>
